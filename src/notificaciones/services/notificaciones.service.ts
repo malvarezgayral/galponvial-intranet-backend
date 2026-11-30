@@ -79,7 +79,7 @@ export class NotificacionesService {
       [
         'service', 'reparacion', 'compras', 'incidentes', 'personal',
         'recordatorio', 'combustible', 'proveedores', 'lubricentro', 'combustible-carro',
-        'privada', 'chats', 'almacen',
+        'privada', 'chats', 'almacen', 'gestion',
       ].forEach((t) => permitidos.add(t));
       return permitidos;
     }
@@ -126,6 +126,10 @@ export class NotificacionesService {
     }
     if (tiene(Permisos.COMBUSTIBLE_CARRO_WRITE)) {
       permitidos.add('combustible-carro');
+    }
+    // Gestión: solo con gestion:read (all:read y all:write no valen como comodín).
+    if (tiene(Permisos.GESTION_READ)) {
+      permitidos.add('gestion');
     }
     // Recordatorios visibles para admin; personal solo con permiso propio.
     // 'privada' NO: los mensajes privados son solo para el superadmin.
