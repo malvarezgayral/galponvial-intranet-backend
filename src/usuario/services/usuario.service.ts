@@ -34,7 +34,7 @@ import {
   ObjectServiceResponse,
 } from '../interfaces/object-service-response.interface';
 import { DeActivateUserDto } from '../dto/de-activate.dto';
-import { ValidRoles } from '../enums/usuario.enum';
+import { Permisos, ValidRoles } from '../enums/usuario.enum';
 import { ConfigService } from '@nestjs/config';
 import { RefToken } from './ref-token.service';
 import {
@@ -829,7 +829,15 @@ export class UsuarioService {
 
       this.logger.log(`Assigning role ${dto.rol} to user ${usuario.nombre}`);
 
-      const roles = await this.rolRepository.find({ where: { rol: dto.rol } });
+      // gestion:read se asigna solo a mano (hoy, María José). Un rol asignado
+      // desde acá nunca lo trae y, si la persona ya lo tenía, lo conserva.
+      const idsGestion = (await this.rolRepository.find())
+        .filter((r) => r.permisos?.includes(Permisos.GESTION_READ))
+        .map((r) => r.id);
+
+      const roles = (
+        await this.rolRepository.find({ where: { rol: dto.rol } })
+      ).filter((r) => !idsGestion.includes(r.id));
 
       if (!roles.length) {
         throw new Error(`Rol ${dto.rol} not found`);
@@ -842,7 +850,15 @@ export class UsuarioService {
       // transacción para no dejar al usuario sin ningún rol si algo falla a
       // mitad de camino.
       await this.usuarioRolRepository.manager.transaction(async (manager) => {
-        await manager.delete(UsuarioRol, { dni: usuario.dni });
+        const borrar = manager
+          .createQueryBuilder()
+          .delete()
+          .from(UsuarioRol)
+          .where('dni = :dni', { dni: usuario.dni });
+        if (idsGestion.length) {
+          borrar.andWhere('rol_id NOT IN (:...idsGestion)', { idsGestion });
+        }
+        await borrar.execute();
 
         const usuarioRoles = roles.map((rol) =>
           manager.create(UsuarioRol, {
