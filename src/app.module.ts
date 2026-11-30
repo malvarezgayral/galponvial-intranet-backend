@@ -15,6 +15,7 @@ import { LubricanteEntradaModule } from './lubricante-entrada/lubricante-entrada
 import { PersonalModule } from './personal/personal.module';
 import { NotificacionesModule } from './notificaciones/notificaciones.module';
 import { MensajesPrivadosModule } from './mensajes-privados/mensajes-privados.module';
+import { GestionModule } from './gestion/gestion.module';
 const isTestEnv = process.env.NODE_ENV === 'test';
 @Module({
   imports: [
@@ -51,6 +52,7 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     PersonalModule,
     NotificacionesModule,
     MensajesPrivadosModule,
+    GestionModule,
   ],
 })
 export class AppModule {}
