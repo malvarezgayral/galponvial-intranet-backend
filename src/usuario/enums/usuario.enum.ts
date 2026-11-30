@@ -27,6 +27,9 @@ export enum Permisos {
   VEHICULOS_WRITE = 'vehiculos:write',
   // Permisos de Combustible (Carro)
   COMBUSTIBLE_CARRO_WRITE = 'combustible-carro:write',
+  // Permisos de Gestión (sin comodín: solo superadmin o quien lo tenga asignado).
+  // Va al final porque en la base se agrega con ALTER TYPE ... ADD VALUE.
+  GESTION_READ = 'gestion:read',
 }
 
 // Alias para ValidPermissions (mismo que Permisos)
