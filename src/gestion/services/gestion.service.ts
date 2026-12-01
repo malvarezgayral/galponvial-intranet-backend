@@ -13,6 +13,7 @@ import { mkdirSync } from 'fs';
 import { mkdir, open, rename, unlink } from 'fs/promises';
 import { join } from 'path';
 import { GestionTrabajo } from '../entities/gestion-trabajo.entity';
+import { GestionProximo } from '../entities/gestion-proximo.entity';
 import {
   GestionArchivo,
   TipoArchivoGestion,
@@ -50,6 +51,11 @@ export function getGestionTmpDir(): string {
 // los enlaces viejos dejan de servir y el front pide la lista de nuevo.
 const CLAVE_FIRMA = randomBytes(32);
 
+// Firma HMAC de un texto (trabajos: "id.exp"; próximos: "p.id.exp")
+export function firmarTexto(texto: string): string {
+  return createHmac('sha256', CLAVE_FIRMA).update(texto).digest('hex');
+}
+
 // Gestión: superadmin siempre; admin solo con gestion:read. Sin comodín all:*.
 export function puedeGestion(user: Usuario | undefined | null): boolean {
   const roles = user?.roles ?? [];
@@ -72,6 +78,8 @@ export interface CrearTrabajoCampos {
   fechaTrabajo?: string;
   lat?: string;
   lng?: string;
+  // Id de un próximo trabajo que se pasa a realizado (opcional)
+  proximoId?: string;
 }
 
 const CAMPO_A_TIPO: Record<string, TipoArchivoGestion> = {
@@ -81,7 +89,7 @@ const CAMPO_A_TIPO: Record<string, TipoArchivoGestion> = {
 };
 
 // Tipo real por los primeros bytes del archivo (no por la extensión)
-function detectarTipoGestion(
+export function detectarTipoGestion(
   cab: Buffer,
 ): { tipo: TipoArchivoGestion; ext: string; mime: string } | null {
   if (cab.length >= 3 && cab[0] === 0xff && cab[1] === 0xd8 && cab[2] === 0xff) {
@@ -106,7 +114,7 @@ function detectarTipoGestion(
   return null;
 }
 
-async function leerCabecera(ruta: string): Promise<Buffer> {
+export async function leerCabecera(ruta: string): Promise<Buffer> {
   const fh = await open(ruta, 'r');
   try {
     const buf = Buffer.alloc(16);
@@ -117,16 +125,16 @@ async function leerCabecera(ruta: string): Promise<Buffer> {
   }
 }
 
-async function borrarSilencioso(rutas: string[]): Promise<void> {
+export async function borrarSilencioso(rutas: string[]): Promise<void> {
   await Promise.all(rutas.map((r) => unlink(r).catch(() => undefined)));
 }
 
-function fechaArgentina(iso: string): string {
+export function fechaArgentina(iso: string): string {
   const [a, m, d] = iso.split('-');
   return `${d}/${m}/${a}`;
 }
 
-function plural(n: number, uno: string, varios: string): string {
+export function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`;
 }
 
@@ -198,7 +206,7 @@ async function validarArchivos(subidos: ArchivoSubido[]): Promise<ArchivoValidad
 
 type Cuenta = Record<TipoArchivoGestion, number>;
 
-function contar(tipos: TipoArchivoGestion[]): Cuenta {
+export function contar(tipos: TipoArchivoGestion[]): Cuenta {
   const c: Cuenta = { foto: 0, video: 0, pdf: 0 };
   for (const t of tipos) c[t]++;
   return c;
@@ -212,7 +220,7 @@ function controlarCantidades(c: Cuenta): void {
 }
 
 // "3 fotos, 1 video, 2 PDF" (solo lo que hay)
-function textoCuenta(c: Cuenta, signo = ''): string {
+export function textoCuenta(c: Cuenta, signo = ''): string {
   return [
     c.foto ? signo + plural(c.foto, 'foto', 'fotos') : '',
     c.video ? signo + plural(c.video, 'video', 'videos') : '',
@@ -220,17 +228,17 @@ function textoCuenta(c: Cuenta, signo = ''): string {
   ].filter(Boolean).join(', ');
 }
 
-function nombreDe(user: Usuario): string {
+export function nombreDe(user: Usuario): string {
   return `${user.nombre ?? ''} ${user.apellido ?? ''}`.replace(/\s+/g, ' ').trim();
 }
 
-function enlaceMapa(lat: number, lng: number): string {
+export function enlaceMapa(lat: number, lng: number): string {
   return `${lat.toFixed(5)}, ${lng.toFixed(5)} (https://www.google.com/maps?q=${lat},${lng})`;
 }
 
 // Título de aviso que no pasa de 150: si hace falta se acorta el nombre del
 // trabajo (con …) y quien llama pone el nombre completo al principio del detalle.
-function tituloDeAviso(inicio: string, titulo: string, resto: string): { texto: string; acortado: boolean } {
+export function tituloDeAviso(inicio: string, titulo: string, resto: string): { texto: string; acortado: boolean } {
   const lugar = AVISO_TITULO_MAX - inicio.length - resto.length;
   const acortado = titulo.length > lugar;
   const corto = acortado ? titulo.slice(0, Math.max(lugar - 1, 10)).trimEnd() + '…' : titulo;
@@ -257,7 +265,7 @@ export class GestionService {
   }
 
   private firmar(id: number, exp: number): string {
-    return createHmac('sha256', CLAVE_FIRMA).update(`${id}.${exp}`).digest('hex');
+    return firmarTexto(`${id}.${exp}`);
   }
 
   private urlArchivo(id: number): string {
@@ -362,8 +370,27 @@ export class GestionService {
       this.verificarAcceso(user);
       const { titulo, descripcion, fecha, lat, lng } = validarCampos(campos);
       const validados = await validarArchivos(subidos);
-      const cuenta = contar(validados.map((v) => v.tipo));
-      if (cuenta.foto < 1) throw new BadRequestException('Agregá al menos una foto.');
+      if (contar(validados.map((v) => v.tipo)).foto < 1) {
+        throw new BadRequestException('Agregá al menos una foto.');
+      }
+
+      // Pasar a realizado: los archivos del próximo trabajo se suman a este
+      const textoProximo = (campos.proximoId ?? '').trim();
+      let proximo: GestionProximo | null = null;
+      if (textoProximo) {
+        const idProximo = Number(textoProximo);
+        if (Number.isInteger(idProximo) && idProximo > 0) {
+          proximo = await this.dataSource.getRepository(GestionProximo).findOne({
+            where: { id: idProximo },
+            relations: { archivos: true },
+          });
+        }
+        if (!proximo) {
+          throw new NotFoundException('El próximo trabajo ya no existe (quizás ya lo pasaron a realizado).');
+        }
+      }
+      const heredados = proximo?.archivos ?? [];
+      const cuenta = contar([...validados.map((v) => v.tipo), ...heredados.map((a) => a.tipo)]);
       controlarCantidades(cuenta);
 
       await mkdir(getGestionDir(), { recursive: true, mode: 0o750 });
@@ -385,6 +412,25 @@ export class GestionService {
             }),
           );
           await this.guardarArchivos(manager, t.id, validados, movidos);
+          if (proximo) {
+            // Los archivos quedan en el mismo lugar del disco: solo cambian de tabla
+            for (const a of heredados) {
+              await manager.save(
+                manager.create(GestionArchivo, {
+                  trabajoId: t.id,
+                  tipo: a.tipo,
+                  nombreOriginal: `Antes - ${a.nombreOriginal}`.slice(0, 255),
+                  archivo: a.archivo,
+                  mimetype: a.mimetype,
+                  tamano: Number(a.tamano),
+                }),
+              );
+            }
+            const borrado = await manager.delete(GestionProximo, { id: proximo.id });
+            if (!borrado.affected) {
+              throw new NotFoundException('El próximo trabajo ya no existe (quizás ya lo pasaron a realizado).');
+            }
+          }
           return t;
         });
       } catch (e) {
@@ -395,12 +441,13 @@ export class GestionService {
       const aviso = tituloDeAviso(
         'Gestión · Trabajo nuevo · ',
         titulo,
-        ` · ${fechaArgentina(fecha)} · ${textoCuenta(cuenta)} · por ${nombre}`,
+        ` · ${fechaArgentina(fecha)} · ${textoCuenta(cuenta)}${proximo ? ' · desde Próximos' : ''} · por ${nombre}`,
       );
       await this.avisar(
         aviso.texto,
         (aviso.acortado ? `${titulo} | ` : '') +
-          `${descripcion || 'Sin descripción'} | Ubicación: ${enlaceMapa(lat, lng)}`,
+          `${descripcion || 'Sin descripción'} | Ubicación: ${enlaceMapa(lat, lng)}` +
+          (proximo ? ` | Estaba en Próximos Trabajos (cargado por ${proximo.creadoPorNombre})` : ''),
         trabajo.id,
       );
 
