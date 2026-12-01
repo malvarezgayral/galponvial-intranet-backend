@@ -2,10 +2,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   Res,
@@ -18,6 +20,7 @@ import { randomUUID } from 'crypto';
 import {
   ArchivoSubido,
   CrearTrabajoCampos,
+  EditarTrabajoCampos,
   GestionService,
   getGestionTmpDir,
   MAX_FOTOS,
@@ -51,6 +54,20 @@ const almacenamiento = multer.diskStorage({
   filename: (_req, _file, cb) => cb(null, randomUUID()),
 });
 
+// Mismos campos y límites para crear y para editar
+const subidaGestion = () =>
+  FileFieldsInterceptor(
+    [
+      { name: 'fotos', maxCount: MAX_FOTOS },
+      { name: 'videos', maxCount: MAX_VIDEOS },
+      { name: 'pdfs', maxCount: MAX_PDFS },
+    ],
+    {
+      storage: almacenamiento,
+      limits: { fileSize: MAX_VIDEO_BYTES, files: MAX_FOTOS + MAX_VIDEOS + MAX_PDFS, fields: 10 },
+    },
+  );
+
 @Controller('gestion')
 export class GestionController {
   constructor(private readonly service: GestionService) {}
@@ -63,25 +80,33 @@ export class GestionController {
 
   @Post('trabajos')
   @Auth(ValidRoles.admin, ValidRoles.superadmin)
-  @UseInterceptors(
-    FileFieldsInterceptor(
-      [
-        { name: 'fotos', maxCount: MAX_FOTOS },
-        { name: 'videos', maxCount: MAX_VIDEOS },
-        { name: 'pdfs', maxCount: MAX_PDFS },
-      ],
-      {
-        storage: almacenamiento,
-        limits: { fileSize: MAX_VIDEO_BYTES, files: MAX_FOTOS + MAX_VIDEOS + MAX_PDFS, fields: 10 },
-      },
-    ),
-  )
+  @UseInterceptors(subidaGestion())
   crear(
     @Body() campos: CrearTrabajoCampos,
     @UploadedFiles() archivos: Record<string, ArchivoSubido[] | undefined>,
     @GetUser() user: Usuario,
   ) {
     return this.service.crear(campos, archivos, user);
+  }
+
+  // Editar: superadmin y gestion:read (lo controla el servicio). Quitar archivos: solo superadmin.
+  @Patch('trabajos/:id')
+  @Auth(ValidRoles.admin, ValidRoles.superadmin)
+  @UseInterceptors(subidaGestion())
+  editar(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() campos: EditarTrabajoCampos,
+    @UploadedFiles() archivos: Record<string, ArchivoSubido[] | undefined>,
+    @GetUser() user: Usuario,
+  ) {
+    return this.service.editar(id, campos, archivos, user);
+  }
+
+  // Eliminar: solo superadmin (lo controla el servicio)
+  @Delete('trabajos/:id')
+  @Auth(ValidRoles.admin, ValidRoles.superadmin)
+  eliminar(@Param('id', ParseIntPipe) id: number, @GetUser() user: Usuario) {
+    return this.service.eliminar(id, user);
   }
 
   // Sin @Auth a propósito: lo protege la firma del enlace (vence a las 2 horas)

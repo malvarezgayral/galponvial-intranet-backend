@@ -38,6 +38,13 @@ export class GestionTrabajo {
   @CreateDateColumn({ name: 'created_at' })
   created_at!: Date;
 
+  // Última edición (null si nunca se editó)
+  @Column({ name: 'editado_por_nombre', type: 'varchar', length: 200, nullable: true })
+  editadoPorNombre!: string | null;
+
+  @Column({ name: 'editado_at', type: 'timestamp', nullable: true })
+  editadoAt!: Date | null;
+
   @OneToMany(() => GestionArchivo, (a) => a.trabajo)
   archivos!: GestionArchivo[];
 }
