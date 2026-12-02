@@ -1,6 +1,9 @@
 // src/gestion/services/gestion-proximos.service.ts
 // Próximos Trabajos: lo que hay que hacer. Mismos permisos que Gestión:
 // cargar y editar, superadmin y gestion:read; eliminar y quitar archivos, solo superadmin.
+// Cada próximo con fecha prevista tiene un recordatorio en "Mis Recordatorios" (creado por
+// quien lo cargó, dirigido a la admin con gestion:read; los superadmin ven todos). Se
+// actualiza al editar y se borra al eliminar, al quitar la fecha o al pasar a realizado.
 import {
   BadRequestException,
   ForbiddenException,
@@ -24,6 +27,8 @@ import {
 } from '../entities/gestion-proximo-archivo.entity';
 import { NotificacionesService } from 'src/notificaciones/services/notificaciones.service';
 import { Usuario } from 'src/usuario/entities/usuario.entity';
+import { Recordatorio } from 'src/vehiculos/entities/recordatorio.entity';
+import { Permisos, ValidRoles } from 'src/usuario/enums/usuario.enum';
 import {
   ArchivoSubido,
   MAX_FOTO_BYTES,
@@ -48,6 +53,8 @@ export const MAX_PDFS_PROXIMO = 5;
 const TITULO_MAX = 150;
 const DESCRIPCION_MAX = 5000;
 const FIRMA_HORAS = 2;
+// Hora del recordatorio en el día de la fecha prevista (el aviso llega 24 horas antes)
+const HORA_RECORDATORIO = 9;
 
 const PRIORIDADES: PrioridadProximo[] = ['alta', 'media', 'baja'];
 const ESTADOS: EstadoProximo[] = ['pendiente', 'en_curso'];
@@ -209,6 +216,66 @@ export class GestionProximosService {
     }
   }
 
+  // Destino del recordatorio: la admin activa con gestion:read (hoy María José).
+  // Si no hay ninguna, el recordatorio queda solo para quien lo cargó.
+  private async destinoGestion(): Promise<number | null> {
+    const u = await this.dataSource
+      .getRepository(Usuario)
+      .createQueryBuilder('usuario')
+      .innerJoin('usuario.usuarioRoles', 'usuarioRol')
+      .innerJoin('usuarioRol.rol', 'rol')
+      .where('rol.rol = :rolAdmin', { rolAdmin: ValidRoles.admin })
+      .andWhere(':permiso = ANY(rol.permisos)', { permiso: Permisos.GESTION_READ })
+      .andWhere('usuario.isActive = :activo', { activo: true })
+      .orderBy('usuario.apellido', 'ASC')
+      .addOrderBy('usuario.nombre', 'ASC')
+      .getOne();
+    return u ? Number(u.dni) : null;
+  }
+
+  // Crea, actualiza o borra el recordatorio del próximo. Si falla, el próximo queda igual.
+  private async sincronizarRecordatorio(
+    p: { id: number; titulo: string; prioridad: PrioridadProximo; fechaPrevista: string | null; recordatorioId: number | null },
+    creadorDni: number,
+  ): Promise<void> {
+    try {
+      const repo = this.dataSource.getRepository(Recordatorio);
+      if (!p.fechaPrevista) {
+        if (p.recordatorioId) {
+          await repo.delete({ id: p.recordatorioId });
+          await this.proximoRepo.update({ id: p.id }, { recordatorioId: null });
+        }
+        return;
+      }
+      const [a, m, d] = p.fechaPrevista.slice(0, 10).split('-').map(Number);
+      const fecha = new Date(a, m - 1, d, HORA_RECORDATORIO, 0, 0);
+      const descripcion =
+        `Próximo trabajo: ${p.titulo} · prioridad ${TEXTO_PRIORIDAD[p.prioridad]} · ` +
+        `previsto para el ${fechaArgentina(p.fechaPrevista.slice(0, 10))}. ` +
+        'Ver en Gestión › Listado de Próximos Trabajos. Recordatorio automático.';
+      const existente = p.recordatorioId ? await repo.findOne({ where: { id: p.recordatorioId } }) : null;
+      if (existente) {
+        existente.fecha = fecha;
+        existente.descripcion = descripcion;
+        await repo.save(existente);
+        return;
+      }
+      const destino = (await this.destinoGestion()) ?? creadorDni;
+      const nuevo = await repo.save(
+        repo.create({
+          fecha,
+          descripcion,
+          usuario: { dni: creadorDni } as Usuario,
+          destinoDni: destino,
+          paraTodos: false,
+        }),
+      );
+      await this.proximoRepo.update({ id: p.id }, { recordatorioId: nuevo.id });
+    } catch (e) {
+      this.logger.error(`No se pudo actualizar el recordatorio del próximo ${p.id}: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+
   // La copia de ~/respaldo_gestion (enlaces de respaldar.sh) no se toca
   private async borrarDelDisco(archivos: GestionProximoArchivo[]): Promise<void> {
     const dir = getGestionDir();
@@ -300,6 +367,10 @@ export class GestionProximosService {
         await borrarSilencioso(movidos);
         throw e;
       }
+      await this.sincronizarRecordatorio(
+        { id, titulo: v.titulo, prioridad: v.prioridad, fechaPrevista: v.fechaPrevista, recordatorioId: null },
+        user.dni,
+      );
 
       const archivosTxt = textoArchivos(validados.map((x) => x.tipo));
       const aviso = tituloDeAviso(
@@ -426,6 +497,16 @@ export class GestionProximosService {
         throw e;
       }
       await this.borrarDelDisco(quitados);
+      await this.sincronizarRecordatorio(
+        {
+          id,
+          titulo: nuevo.titulo,
+          prioridad: nuevo.prioridad,
+          fechaPrevista: nuevo.fechaPrevista,
+          recordatorioId: actual.recordatorioId ?? null,
+        },
+        Number(actual.creadoPorDni),
+      );
 
       const aviso = tituloDeAviso(
         'Gestión · Próximo trabajo editado · ',
@@ -455,6 +536,7 @@ export class GestionProximosService {
     await this.dataSource.transaction(async (manager) => {
       await manager.delete(GestionProximoArchivo, { proximoId: id });
       await manager.delete(GestionProximo, { id });
+      if (p.recordatorioId) await manager.delete(Recordatorio, { id: p.recordatorioId });
     });
     await this.borrarDelDisco(archivos);
 
