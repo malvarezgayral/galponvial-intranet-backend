@@ -54,6 +54,10 @@ export class GestionProximo {
   @Column({ name: 'editado_at', type: 'timestamp', nullable: true })
   editadoAt!: Date | null;
 
+  // Recordatorio automático en "Mis Recordatorios" (solo si hay fecha prevista)
+  @Column({ name: 'recordatorio_id', type: 'int', nullable: true })
+  recordatorioId!: number | null;
+
   @OneToMany(() => GestionProximoArchivo, (a) => a.proximo)
   archivos!: GestionProximoArchivo[];
 }

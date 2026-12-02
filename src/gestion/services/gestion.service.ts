@@ -19,6 +19,7 @@ import {
   TipoArchivoGestion,
 } from '../entities/gestion-archivo.entity';
 import { NotificacionesService } from 'src/notificaciones/services/notificaciones.service';
+import { Recordatorio } from 'src/vehiculos/entities/recordatorio.entity';
 import { Usuario } from 'src/usuario/entities/usuario.entity';
 import { Permisos, ValidRoles } from 'src/usuario/enums/usuario.enum';
 
@@ -429,6 +430,10 @@ export class GestionService {
             const borrado = await manager.delete(GestionProximo, { id: proximo.id });
             if (!borrado.affected) {
               throw new NotFoundException('El próximo trabajo ya no existe (quizás ya lo pasaron a realizado).');
+            }
+            // Ya se hizo: su recordatorio de "Mis Recordatorios" se borra
+            if (proximo.recordatorioId) {
+              await manager.delete(Recordatorio, { id: proximo.recordatorioId });
             }
           }
           return t;
