@@ -29,6 +29,7 @@ import { ReporteIncidenteResponseDto } from '../dto/reporte-incidente-response.d
 import { UsuarioMinimalResponseDto } from 'src/usuario/dto/usuario-response.dto';
 import { UsuarioVehiculo } from 'src/usuario/entities/usuario-vehiculo.entity';
 import { NotificacionesService } from 'src/notificaciones/services/notificaciones.service';
+import { conUrlsImagenes } from './vehiculo-imagenes.util';
 
 @Injectable()
 export class VehiculosService {
@@ -266,10 +267,14 @@ export class VehiculosService {
         await this.infoAdicionalRepository.save(vehiculo.infoAdicional);
       }
 
-      const vehiculoActualizado = await this.vehiculoRepository.findOne({
+      const vehiculoConImagenes = await this.vehiculoRepository.findOne({
         where: { id_vehiculo: id },
-        relations: ['infoAdicional', 'infoAdicional.jurisdiccion'],
+        relations: ['infoAdicional', 'infoAdicional.jurisdiccion', 'imagenes'],
+        order: { imagenes: { id: 'ASC' } },
       });
+      const vehiculoActualizado = vehiculoConImagenes
+        ? conUrlsImagenes(vehiculoConImagenes)
+        : null;
 
       if (!vehiculoActualizado) {
         throw new NotFoundException(
@@ -305,11 +310,12 @@ export class VehiculosService {
   }
 
   async findAll(): Promise<Vehiculo[]> {
-    return await this.vehiculoRepository.find({
+    const vehiculos = await this.vehiculoRepository.find({
       where: { eliminado: false },
-      relations: ['infoAdicional', 'infoAdicional.jurisdiccion'],
-      order: { id_vehiculo: 'DESC' },
+      relations: ['infoAdicional', 'infoAdicional.jurisdiccion', 'imagenes'],
+      order: { id_vehiculo: 'DESC', imagenes: { id: 'ASC' } },
     });
+    return vehiculos.map((v) => conUrlsImagenes(v));
   }
 
   async findOne(idVehiculo: number): Promise<Vehiculo> {

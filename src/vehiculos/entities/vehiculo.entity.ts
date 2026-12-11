@@ -14,6 +14,7 @@ import { UsuarioVehiculo } from '../../usuario/entities/usuario-vehiculo.entity'
 import { Reparacion } from '../../reparacion/entities/reparacion.entity';
 import { Lubricante } from '../../lubricentro/entities/lubricante.entity';
 import { Service } from '../../service/entities/service.entity';
+import { VehiculoImagen } from './vehiculo-imagen.entity';
 
 @Entity('vehiculo')
 export class Vehiculo {
@@ -84,4 +85,7 @@ export class Vehiculo {
 
   @OneToMany(() => Service, (service) => service.vehiculoRef)
   services: Service[];
+
+  @OneToMany(() => VehiculoImagen, (imagen) => imagen.vehiculo)
+  imagenes: VehiculoImagen[];
 }
