@@ -45,7 +45,7 @@ export class ProveedorService {
   }
 
   async obtenerTodos(): Promise<Proveedor[]> {
-    return this.proveedorRepository.find({ order: { id: 'DESC' } });
+    return this.proveedorRepository.find({ order: { nombre: 'ASC' } });
   }
 
   async obtenerUno(id: number): Promise<Proveedor> {
