@@ -106,6 +106,8 @@ export class LubricanteService {
         { clave: 'tipo', etiqueta: 'chofer' },
         { clave: 'direccion', etiqueta: 'dirección' },
         { clave: 'lubricante', etiqueta: 'lubricante' },
+        { clave: 'cantidadGrasa', etiqueta: 'cantidad de grasa' },
+        { clave: 'pesoGrasa', etiqueta: 'peso de grasa' },
         { clave: 'observaciones', etiqueta: 'observaciones' },
       ];
     const cambiosLubricante: string[] = [];
