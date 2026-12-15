@@ -719,9 +719,14 @@ export class VehiculosService {
       );
     }
 
-    relacion.fecha_hasta = new Date();
-
-    return await this.usuarioVehiculoRepository.save(relacion);
+    // update() solo toca fecha_hasta. Con save(), si relacion.usuario venia
+    // en null, TypeORM intentaba poner id_usuario en NULL y la base fallaba (500).
+    const hoy = new Date();
+    await this.usuarioVehiculoRepository.update(idUsuarioVehiculo, {
+      fecha_hasta: hoy,
+    });
+    relacion.fecha_hasta = hoy;
+    return relacion;
   }
 
   async getAllJurisdicciones(): Promise<string[]> {
