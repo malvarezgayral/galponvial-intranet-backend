@@ -36,6 +36,14 @@ export class CreateLubricanteDto {
   @IsOptional()
   lubricante?: string;
 
+  @IsNumber()
+  @IsOptional()
+  cantidadGrasa?: number | null;
+
+  @IsNumber()
+  @IsOptional()
+  pesoGrasa?: number | null;
+
   @IsString()
   @IsOptional()
   observaciones?: string;

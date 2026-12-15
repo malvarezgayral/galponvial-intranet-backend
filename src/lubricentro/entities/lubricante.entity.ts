@@ -36,6 +36,12 @@ export class Lubricante {
   @Column({ type: 'varchar', length: 100, nullable: true })
   lubricante: string;
 
+  @Column({ type: 'float', nullable: true })
+  cantidadGrasa: number | null;
+
+  @Column({ type: 'float', nullable: true })
+  pesoGrasa: number | null;
+
   @Column({ type: 'text', nullable: true })
   observaciones: string;
 
