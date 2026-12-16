@@ -30,8 +30,8 @@ export class InfoAdicional {
   @Column({ type: 'text', nullable: true, unique: true })
   patente: string | null;
 
-  @Column()
-  licencia_conductor: string;
+  @Column({ type: 'varchar', nullable: true })
+  licencia_conductor: string | null;
 
   @Column({ type: 'text', nullable: true })
   licencia_categoria: string | null;
