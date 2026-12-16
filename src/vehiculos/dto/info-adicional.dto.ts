@@ -35,26 +35,26 @@ export class InfoAdicionalDto {
   patente: string;
 
   @ApiPropertyOptional({ example: 'B1-12345678' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  licencia_conductor: string;
+  licencia_conductor?: string | null;
 
   @ApiProperty({ example: 'B1' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  licencia_categoria: string;
+  licencia_categoria?: string | null;
 
   @ApiProperty({ example: 'Profesional' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  licencia_clase: string;
+  licencia_clase?: string | null;
 
   @ApiProperty({ example: '2028-08-08', description: 'Formato YYYY-MM-DD' })
-  @IsNotEmpty()
+  @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'licencia_vencimiento debe tener formato YYYY-MM-DD',
   })
-  licencia_vencimiento: string;
+  licencia_vencimiento?: string | null;
 
   @ApiPropertyOptional({ example: 'Rojo' })
   @IsString()

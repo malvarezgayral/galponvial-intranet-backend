@@ -36,23 +36,27 @@ export class CreateInfoAdicionalDataDto {
     description: 'Licencia del conductor asignado',
     example: 'B1-23456789',
   })
+  @IsOptional()
   @IsString()
-  licencia_conductor: string;
+  licencia_conductor?: string | null;
 
   @ApiProperty({ description: 'Categoría de la licencia', example: 'B1' })
+  @IsOptional()
   @IsString()
-  licencia_categoria: string;
+  licencia_categoria?: string | null;
 
   @ApiProperty({ description: 'Clase de la licencia', example: 'Profesional' })
+  @IsOptional()
   @IsString()
-  licencia_clase: string;
+  licencia_clase?: string | null;
 
   @ApiProperty({
     description: 'Vencimiento de la licencia (YYYY-MM-DD)',
     example: '2028-08-08',
   })
+  @IsOptional()
   @IsString()
-  licencia_vencimiento: string;
+  licencia_vencimiento?: string | null;
 
   @ApiProperty({
     description: 'Color del vehículo',
