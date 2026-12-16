@@ -1190,13 +1190,34 @@ export class UsuarioService {
 
   async deleteRecordatorio(
     recordatorioId: number,
+    user: Usuario,
   ): Promise<ObjectServiceResponse<{ deleted: number }>> {
     const recordatorio = await this.recordatorioRepository.findOne({
       where: { id: recordatorioId },
+      relations: ['usuario'],
     });
 
     if (!recordatorio) {
-      throw new Error('Recordatorio no encontrado');
+      throw new NotFoundException('Recordatorio no encontrado');
+    }
+
+    // El superadmin puede eliminar cualquiera. El admin solo los vencidos
+    // (fecha y hora ya pasadas, mismo criterio que "¡Vencido!" en Mis Recordatorios)
+    // y solo los que le corresponden: propios, dirigidos a él o para todos.
+    const esSuperadmin = (user.roles ?? []).some((r) => r?.rol === ValidRoles.superadmin);
+    if (!esSuperadmin) {
+      const vencido =
+        !!recordatorio.fecha && new Date(recordatorio.fecha).getTime() <= Date.now();
+      if (!vencido) {
+        throw new ForbiddenException('Solo se pueden eliminar recordatorios vencidos.');
+      }
+      const esSuyo =
+        Number(recordatorio.usuario?.dni) === Number(user.dni) ||
+        Number(recordatorio.destinoDni) === Number(user.dni) ||
+        recordatorio.paraTodos;
+      if (!esSuyo) {
+        throw new ForbiddenException('Ese recordatorio no te corresponde.');
+      }
     }
 
     const result = await this.recordatorioRepository.delete(recordatorioId);

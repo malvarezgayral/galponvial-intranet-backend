@@ -562,11 +562,12 @@ export class UsuarioController {
   })
   @Delete('recordatorios/:recordatorioId')
   @HttpCode(HttpStatus.OK)
-  @Auth(ValidRoles.superadmin)
+  @Auth(ValidRoles.superadmin, ValidRoles.admin)
   async deleteRecordatorio(
     @Param('recordatorioId', ParseIntPipe) recordatorioId: number,
+    @GetUser() user: Usuario,
   ): Promise<ObjectServiceResponse<{ deleted: number }>> {
-    return this.usuarioService.deleteRecordatorio(recordatorioId);
+    return this.usuarioService.deleteRecordatorio(recordatorioId, user);
   }
 
   @ApiOperation({ summary: 'Eliminar todos los recordatorios de un usuario' })
