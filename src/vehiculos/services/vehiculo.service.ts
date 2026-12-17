@@ -151,6 +151,53 @@ export class VehiculosService {
     }
   }
 
+  private identificadorVehiculo(vehiculo: {
+    nombre: string;
+    codigo?: string | null;
+  }): string {
+    return vehiculo.codigo
+      ? `${vehiculo.nombre} (cód. ${vehiculo.codigo})`
+      : vehiculo.nombre;
+  }
+
+  // Campos simples que cambian entre lo guardado y lo que llega en la edición
+  private camposCambiados(actual: object, nuevos: object): string[] {
+    const cambios: string[] = [];
+    for (const [clave, valor] of Object.entries(nuevos)) {
+      if (valor === undefined || clave === 'id_jurisdiccion') continue;
+      if (typeof valor === 'object' && valor !== null) continue;
+      let anterior = (actual as Record<string, unknown>)[clave];
+      if (anterior instanceof Date) {
+        anterior = anterior.toISOString().slice(0, 10);
+      }
+      if (String(valor ?? '') === String(anterior ?? '')) continue;
+      cambios.push(clave.replace(/_/g, ' '));
+    }
+    return cambios;
+  }
+
+  // Si la notificación falla, la operación del vehículo no se cae
+  private async notificarVehiculo(
+    partes: (string | null)[],
+    mensaje: string,
+  ): Promise<void> {
+    const TITULO_MAX_VEHICULO = 150;
+    const titulo = partes.filter((p) => p).join(' · ');
+    const tituloFinal =
+      titulo.length > TITULO_MAX_VEHICULO
+        ? titulo.slice(0, TITULO_MAX_VEHICULO - 1) + '…'
+        : titulo;
+    try {
+      await this.notificacionesService.crearNotificacionParaSuperadmin(
+        'vehiculos',
+        tituloFinal,
+        mensaje,
+      );
+    } catch (error) {
+      console.error('No se pudo crear la notificación de vehículo', error);
+    }
+  }
+
   async create(createVehiculoDto: CreateVehiculoDto): Promise<Vehiculo> {
     const { infoAdicional, ...vehiculoData } = createVehiculoDto;
 
@@ -206,6 +253,17 @@ export class VehiculosService {
         throw new NotFoundException('Error al recuperar el vehículo creado');
       }
 
+      await this.notificarVehiculo(
+        [
+          'Vehículo creado',
+          this.identificadorVehiculo(vehiculoCompleto),
+          vehiculoCompleto.infoAdicional?.patente
+            ? `Patente: ${vehiculoCompleto.infoAdicional.patente}`
+            : null,
+        ],
+        `Se dio de alta el vehículo ${vehiculoCompleto.nombre}.`,
+      );
+
       return vehiculoCompleto;
     } catch (error) {
       throw new BadRequestException(
@@ -247,6 +305,11 @@ export class VehiculosService {
       await this.validarPatenteUnica(infoData.patente, id);
     }
 
+    const cambios = this.camposCambiados(vehiculo, vehiculoData);
+    if (infoData && vehiculo.infoAdicional) {
+      cambios.push(...this.camposCambiados(vehiculo.infoAdicional, infoData));
+    }
+
     try {
       Object.assign(vehiculo, vehiculoData);
       const vehiculoGuardado = await this.vehiculoRepository.save(vehiculo);
@@ -281,6 +344,15 @@ export class VehiculosService {
           'Error al recuperar el vehículo actualizado',
         );
       }
+
+      await this.notificarVehiculo(
+        [
+          'Vehículo editado',
+          this.identificadorVehiculo(vehiculoActualizado),
+          cambios.length > 0 ? `cambió: ${cambios.join(', ')}` : null,
+        ],
+        `Se editó el vehículo ${vehiculoActualizado.nombre}.`,
+      );
 
       return vehiculoActualizado;
     } catch (error) {
@@ -420,7 +492,17 @@ export class VehiculosService {
     }
 
     vehiculo.eliminado = dto.eliminado;
-    return await this.vehiculoRepository.save(vehiculo);
+    const vehiculoGuardado = await this.vehiculoRepository.save(vehiculo);
+    await this.notificarVehiculo(
+      [
+        dto.eliminado ? 'Vehículo eliminado' : 'Vehículo restaurado',
+        this.identificadorVehiculo(vehiculoGuardado),
+      ],
+      dto.eliminado
+        ? `Se eliminó el vehículo ${vehiculoGuardado.nombre}.`
+        : `Se restauró el vehículo ${vehiculoGuardado.nombre}.`,
+    );
+    return vehiculoGuardado;
   }
 
   async getStatusUpdatesPaginado(
