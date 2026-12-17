@@ -448,11 +448,17 @@ export class AlmacenService {
   async restoreArticle(cod: number): Promise<Articulo> {
     const articulo = await this.articuloRepo.findOne({
       where: { cod, isDeleted: true },
+      relations: ['grupo'],
     });
 
     if (!articulo) {
       throw new NotFoundException(
         `El artículo con código ${cod} no existe o no se encuentra en la papelera`,
+      );
+    }
+    if (articulo.grupo === null || articulo.grupo === undefined) {
+      throw new BadRequestException(
+        'No se puede restaurar: su grupo fue eliminado.',
       );
     }
     articulo.isDeleted = false;
@@ -627,9 +633,11 @@ export class AlmacenService {
       throw new NotFoundException(`El grupo con id ${id} no existe`);
     }
 
+    // Solo cuentan los artículos vivos: los de la papelera no bloquean
     const count = await this.articuloRepo.count({
       where: {
         grupo: { id: id },
+        isDeleted: false,
       },
     });
 
@@ -639,7 +647,14 @@ export class AlmacenService {
       );
     }
 
-    await this.grupoRepo.delete(id);
+    // Los artículos de la papelera quedan sin grupo y después se borra el grupo
+    await this.grupoRepo.manager.transaction(async (manager) => {
+      await manager.query(
+        'UPDATE articulo SET grupo_id = NULL WHERE grupo_id = $1 AND "isDeleted" = true',
+        [id],
+      );
+      await manager.getRepository(GrupoArticulo).delete(id);
+    });
 
     return grupo;
   }
