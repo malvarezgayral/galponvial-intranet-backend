@@ -177,6 +177,28 @@ export class VehiculosService {
   }
 
   // Si la notificación falla, la operación del vehículo no se cae
+  private async notificarCambioStatus(
+    vehiculo: Vehiculo,
+    statusAnterior: string,
+  ): Promise<void> {
+    if (vehiculo.status === statusAnterior) return;
+    await this.notificarVehiculo(
+      [
+        'Cambio de estado',
+        this.identificadorVehiculo(vehiculo),
+        `${statusAnterior} → ${vehiculo.status}`,
+      ],
+      `El vehículo ${vehiculo.nombre} pasó de ${statusAnterior} a ${vehiculo.status}.`,
+    );
+  }
+
+  // Nombre y apellido de un usuario o de un chofer de Personal; si no hay, solo el DNI
+  private nombrePersona(persona: unknown, dni: number): string {
+    const p = (persona ?? {}) as { nombre?: string; apellido?: string };
+    const nombre = [p.nombre, p.apellido].filter((x) => x).join(' ');
+    return nombre ? `${nombre} (DNI ${dni})` : `DNI ${dni}`;
+  }
+
   private async notificarVehiculo(
     partes: (string | null)[],
     mensaje: string,
@@ -377,8 +399,11 @@ export class VehiculosService {
       );
     }
 
+    const statusAnterior = vehiculo.status;
     vehiculo.status = nuevoStatus;
-    return await this.vehiculoRepository.save(vehiculo);
+    const vehiculoGuardado = await this.vehiculoRepository.save(vehiculo);
+    await this.notificarCambioStatus(vehiculoGuardado, statusAnterior);
+    return vehiculoGuardado;
   }
 
   async findAll(): Promise<Vehiculo[]> {
@@ -437,6 +462,7 @@ export class VehiculosService {
       vehiculoActualizado,
       statusViejo,
     );
+    await this.notificarCambioStatus(vehiculoActualizado, statusViejo);
 
     return vehiculoActualizado;
   }
@@ -465,6 +491,7 @@ export class VehiculosService {
       vehiculoActualizado,
       statusViejo,
     );
+    await this.notificarCambioStatus(vehiculoActualizado, statusViejo);
 
     return vehiculoActualizado;
   }
@@ -730,7 +757,14 @@ export class VehiculosService {
     nuevaRelacion.usuario = usuario;
     nuevaRelacion.vehiculo = vehiculo;
 
-    return await this.usuarioVehiculoRepository.save(nuevaRelacion);
+    const relacionGuardada =
+      await this.usuarioVehiculoRepository.save(nuevaRelacion);
+    const asignado = this.nombrePersona(chofer ?? usuario, dni);
+    await this.notificarVehiculo(
+      ['Chofer asignado', this.identificadorVehiculo(vehiculo), asignado],
+      `Se asignó ${asignado} al vehículo ${vehiculo.nombre}.`,
+    );
+    return relacionGuardada;
   }
 
   private async registrosPorDni(
@@ -808,6 +842,20 @@ export class VehiculosService {
       fecha_hasta: hoy,
     });
     relacion.fecha_hasta = hoy;
+    const dniRelacion = Number(relacion.id_usuario);
+    const persona =
+      relacion.usuario ?? (await this.buscarChoferRegistro(dniRelacion));
+    const desasignado = this.nombrePersona(persona, dniRelacion);
+    await this.notificarVehiculo(
+      [
+        'Chofer desasignado',
+        relacion.vehiculo ? this.identificadorVehiculo(relacion.vehiculo) : null,
+        desasignado,
+      ],
+      relacion.vehiculo
+        ? `Se desasignó ${desasignado} del vehículo ${relacion.vehiculo.nombre}.`
+        : `Se desasignó ${desasignado}.`,
+    );
     return relacion;
   }
 
