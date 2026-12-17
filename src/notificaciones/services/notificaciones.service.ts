@@ -79,7 +79,7 @@ export class NotificacionesService {
       [
         'service', 'reparacion', 'compras', 'incidentes', 'personal',
         'recordatorio', 'combustible', 'proveedores', 'lubricentro', 'combustible-carro',
-        'privada', 'chats', 'almacen', 'gestion',
+        'privada', 'chats', 'almacen', 'gestion', 'vehiculos',
       ].forEach((t) => permitidos.add(t));
       return permitidos;
     }
@@ -91,7 +91,7 @@ export class NotificacionesService {
     if (acceso) {
       [
         'service', 'lubricentro', 'combustible', 'almacen',
-        'reparacion', 'compras', 'incidentes', 'proveedores',
+        'reparacion', 'compras', 'incidentes', 'proveedores', 'vehiculos',
       ].forEach((t) => permitidos.add(t));
     }
     if (tiene(Permisos.SERVICE_READ, Permisos.SERVICE_WRITE)) {
@@ -126,6 +126,9 @@ export class NotificacionesService {
     }
     if (tiene(Permisos.COMBUSTIBLE_CARRO_WRITE)) {
       permitidos.add('combustible-carro');
+    }
+    if (tiene(Permisos.VEHICULOS_READ, Permisos.VEHICULOS_WRITE)) {
+      permitidos.add('vehiculos');
     }
     // Gestión: solo con gestion:read (all:read y all:write no valen como comodín).
     if (tiene(Permisos.GESTION_READ)) {
