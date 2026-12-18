@@ -15,7 +15,7 @@ import { DocumentacionPersonal } from '../entities/documentacion-personal.entity
 import { DocumentacionPersonalArchivo } from '../entities/documentacion-personal-archivo.entity';
 
 export const MAX_DOCUMENTO_BYTES = 10 * 1024 * 1024;
-const TIPOS = ['dni', 'cuil', 'certificado'];
+const TIPOS = ['dni', 'cuil', 'certificado', 'licencia_conducir'];
 
 // Carpeta PRIVADA: no se publica con useStaticAssets
 export function getDocumentosPersonalDir(): string {

@@ -23,7 +23,7 @@ export class DocumentacionPersonalArchivo {
   @JoinColumn({ name: 'documentacionId' })
   documentacion?: DocumentacionPersonal;
 
-  // dni | cuil | certificado
+  // dni | cuil | certificado | licencia_conducir
   @Column({ type: 'varchar', length: 20 })
   tipo: string;
 
